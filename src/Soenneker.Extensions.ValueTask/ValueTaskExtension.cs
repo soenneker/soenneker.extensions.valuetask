@@ -64,8 +64,7 @@ public static class ValueTaskExtension
                                                                                               .GetResult();
 
     /// <summary>
-    /// Synchronously waits for a <see cref="ValueTask"/> to complete while avoiding
-    /// synchronization-context deadlocks.
+    /// Synchronously waits for a <see cref="ValueTask"/> to complete.
     /// </summary>
     /// <param name="valueTask">The <see cref="ValueTask"/> to wait on.</param>
     /// <param name="cancellationToken">
@@ -75,9 +74,9 @@ public static class ValueTaskExtension
     /// Thrown if the provided <paramref name="cancellationToken"/> is canceled.
     /// </exception>
     /// <remarks>
-    /// This method avoids <c>Task.Run</c> and async lambdas by registering a continuation
-    /// directly on the <see cref="ValueTask"/> awaiter and blocking until completion.
-    /// The registered continuation does not capture the current synchronization context. The method still blocks a thread.
+    /// Without cancellation, a pending operation reuses its backing task when available.
+    /// Cancelable waits register a continuation so the underlying operation is consumed
+    /// even if the caller stops waiting. Avoid blocking a thread required by the operation.
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void AwaitSyncSafe(this System.Threading.Tasks.ValueTask valueTask, CancellationToken cancellationToken = default)
@@ -89,14 +88,27 @@ public static class ValueTaskExtension
             return;
         }
 
+        WaitPending(valueTask, cancellationToken);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void WaitPending(System.Threading.Tasks.ValueTask valueTask, CancellationToken cancellationToken)
+    {
+        // A pending source cannot be consumed directly. AsTask reuses a backing
+        // Task and avoids a separate wait state, event and delegate in that case.
+        if (!cancellationToken.CanBeCanceled)
+        {
+            valueTask.AsTask().GetAwaiter().GetResult();
+            return;
+        }
+
         var state = new SyncWaitState(valueTask.ConfigureAwait(false).GetAwaiter());
         state.Wait(cancellationToken);
         state.RethrowIfFaulted();
     }
 
     /// <summary>
-    /// Synchronously waits for a <see cref="ValueTask{TResult}"/> to complete while avoiding
-    /// synchronization-context deadlocks and returns its result.
+    /// Synchronously waits for a <see cref="ValueTask{TResult}"/> and returns its result.
     /// </summary>
     /// <typeparam name="T">The result type of the <see cref="ValueTask{TResult}"/>.</typeparam>
     /// <param name="valueTask">The <see cref="ValueTask{TResult}"/> to wait on.</param>
@@ -108,8 +120,8 @@ public static class ValueTaskExtension
     /// Thrown if the provided <paramref name="cancellationToken"/> is canceled.
     /// </exception>
     /// <remarks>
-    /// This method is intended for bridging asynchronous code into synchronous entry points
-    /// (e.g., constructors or legacy APIs) while minimizing allocation overhead and avoiding deadlocks.
+    /// Without cancellation, a pending operation reuses its backing task when available.
+    /// Avoid blocking a thread required by the operation.
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static T AwaitSyncSafe<T>(this ValueTask<T> valueTask, CancellationToken cancellationToken = default)
@@ -117,6 +129,15 @@ public static class ValueTaskExtension
         if (valueTask.IsCompleted)
             return valueTask.GetAwaiter()
                             .GetResult();
+
+        return WaitPending(valueTask, cancellationToken);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static T WaitPending<T>(ValueTask<T> valueTask, CancellationToken cancellationToken)
+    {
+        if (!cancellationToken.CanBeCanceled)
+            return valueTask.AsTask().GetAwaiter().GetResult();
 
         var state = new SyncWaitState<T>(valueTask.ConfigureAwait(false).GetAwaiter());
         state.Wait(cancellationToken);

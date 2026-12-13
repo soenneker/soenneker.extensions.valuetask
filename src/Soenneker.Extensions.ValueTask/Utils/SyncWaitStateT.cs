@@ -40,12 +40,6 @@ internal sealed class SyncWaitState<T>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Wait(CancellationToken cancellationToken)
     {
-        if (!cancellationToken.CanBeCanceled)
-        {
-            _mres.Wait();
-            return;
-        }
-
         try
         {
             _mres.Wait(cancellationToken);

@@ -8,9 +8,15 @@ namespace Soenneker.Extensions.ValueTask.Tests;
 public class ValueTaskExtensionTests
 {
     [Test]
-    public void Default()
+    public void AwaitSyncSafe_ShouldConsumePendingPooledResult()
     {
+        var source = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ValueTask<int> operation = ReadAsync(source.Task);
+        ThreadPool.QueueUserWorkItem(_ => source.SetResult(42));
+        operation.AwaitSyncSafe().Should().Be(42);
 
+        [System.Runtime.CompilerServices.AsyncMethodBuilder(typeof(System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder<>))]
+        static async ValueTask<int> ReadAsync(Task<int> pending) => await pending.ConfigureAwait(false);
     }
 
     [Test]
