@@ -167,6 +167,11 @@ public static class ValueTaskExtension
             return;
         }
 
+        ObserveIncomplete(valueTask, onException);
+    }
+
+    private static void ObserveIncomplete(System.Threading.Tasks.ValueTask valueTask, Action<Exception>? onException)
+    {
         ConfiguredValueTaskAwaitable.ConfiguredValueTaskAwaiter awaiter = valueTask.ConfigureAwait(false).GetAwaiter();
 
         if (awaiter.IsCompleted)
@@ -212,6 +217,11 @@ public static class ValueTaskExtension
             return;
         }
 
+        ObserveIncomplete(valueTask, onException);
+    }
+
+    private static void ObserveIncomplete<T>(ValueTask<T> valueTask, Action<Exception>? onException)
+    {
         ConfiguredValueTaskAwaitable<T>.ConfiguredValueTaskAwaiter awaiter = valueTask.ConfigureAwait(false).GetAwaiter();
 
         if (awaiter.IsCompleted)

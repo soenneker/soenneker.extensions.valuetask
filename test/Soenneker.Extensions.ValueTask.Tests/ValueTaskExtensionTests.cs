@@ -117,4 +117,29 @@ public class ValueTaskExtensionTests
         Action complete = source.SetResult;
         complete.Should().NotThrow();
     }
+
+    [Test]
+    public async Task FireAndForgetSafe_reports_pending_faults_and_completed_cancellation_once()
+    {
+        var source = new TaskCompletionSource<int>();
+        var error = new InvalidOperationException();
+        Exception? received = null;
+        var reported = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int calls = 0;
+        new ValueTask<int>(source.Task).FireAndForgetSafe(ex =>
+        {
+            calls++;
+            reported.SetResult(ex);
+            throw new InvalidOperationException();
+        });
+        source.SetException(error);
+        (await reported.Task.WaitAsync(TimeSpan.FromSeconds(5))).Should().BeSameAs(error);
+        System.Threading.Tasks.ValueTask.FromCanceled(new CancellationToken(true)).FireAndForgetSafe(ex =>
+        {
+            calls++;
+            received = ex;
+        });
+        received.Should().BeAssignableTo<OperationCanceledException>();
+        calls.Should().Be(2);
+    }
 }
